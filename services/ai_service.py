@@ -10,23 +10,26 @@ from sklearn.metrics.pairwise import cosine_similarity
 SENTENCE_TRANSFORMERS_AVAILABLE = False
 FAISS_AVAILABLE = False
 
-try:
-    from sentence_transformers import SentenceTransformer
-    SENTENCE_TRANSFORMERS_AVAILABLE = True
-except Exception as e:
-    logger.warning(f"SentenceTransformers unavailable due to environment dependency: {e}. Utilizing Scikit-Learn TF-IDF Cosine Vector Engine.")
+if not settings.USE_TFIDF_ENGINE:
+    try:
+        from sentence_transformers import SentenceTransformer
+        SENTENCE_TRANSFORMERS_AVAILABLE = True
+    except Exception as e:
+        logger.warning(f"SentenceTransformers unavailable ({e}). Utilizing Scikit-Learn TF-IDF Cosine Vector Engine.")
 
-try:
-    import faiss
-    FAISS_AVAILABLE = True
-except Exception as e:
-    FAISS_AVAILABLE = False
+    try:
+        import faiss
+        FAISS_AVAILABLE = True
+    except Exception as e:
+        FAISS_AVAILABLE = False
+else:
+    logger.info("Memory optimization enabled (USE_TFIDF_ENGINE=true). Utilizing lightweight TF-IDF Cosine Vector Engine (<80MB RAM).")
 
 class AIService:
     """
     AI Service for Helpdesk Support:
-    1. Primary Engine: SentenceTransformer ('all-MiniLM-L6-v2') dense embeddings + FAISS / Cosine Similarity.
-    2. Fallback Engine: High-precision Scikit-Learn TF-IDF N-gram Cosine Similarity Vector Engine.
+    1. Dense Engine: SentenceTransformer ('all-MiniLM-L6-v2') embeddings + FAISS / Cosine Similarity.
+    2. Lightweight Engine: Scikit-Learn TF-IDF N-gram Cosine Vector Engine (<80MB RAM for cloud 512MB free tiers).
     3. Ticket Clustering: K-Means clustering for issue trend discovery.
     """
     def __init__(self, model_name: str = settings.MODEL_NAME, threshold: float = settings.SIMILARITY_THRESHOLD):
@@ -37,7 +40,7 @@ class AIService:
         self.faqs_data: List[Dict[str, Any]] = []
         self.embeddings: Optional[np.ndarray] = None
         self.faiss_index = None
-        self.engine_type = "TF-IDF"
+        self.engine_type = "TF-IDF N-Gram Engine"
         self.is_initialized = False
 
     def initialize(self, faqs: List[Dict[str, Any]]):
@@ -45,7 +48,7 @@ class AIService:
         Loads the embedding model and indexes the FAQ database.
         """
         global SENTENCE_TRANSFORMERS_AVAILABLE
-        if SENTENCE_TRANSFORMERS_AVAILABLE:
+        if SENTENCE_TRANSFORMERS_AVAILABLE and not settings.USE_TFIDF_ENGINE:
             try:
                 logger.info(f"Attempting to load SentenceTransformer model: {self.model_name}...")
                 self.st_model = SentenceTransformer(self.model_name)
@@ -56,6 +59,7 @@ class AIService:
                 self.st_model = None
                 self.engine_type = "TF-IDF N-Gram Engine"
         else:
+            self.st_model = None
             self.engine_type = "TF-IDF N-Gram Engine"
 
         self.rebuild_faq_index(faqs)
@@ -91,7 +95,7 @@ class AIService:
                     logger.warning(f"FAISS setup error ({e}), using NumPy cosine matrix.")
                     self.faiss_index = None
         else:
-            # Fallback TF-IDF vectorizer (word + char n-grams for semantic robustness)
+            # Lightweight TF-IDF vectorizer (word n-grams)
             self.tfidf_vectorizer = TfidfVectorizer(
                 ngram_range=(1, 3),
                 sublinear_tf=True,
@@ -145,7 +149,7 @@ class AIService:
 
         matched_faq, score = self.compute_similarity(clean_query)
 
-        # Dynamic threshold for matching
+        # Dynamic threshold matching
         effective_threshold = self.threshold if self.st_model is not None else 0.45
 
         if matched_faq and score >= effective_threshold:

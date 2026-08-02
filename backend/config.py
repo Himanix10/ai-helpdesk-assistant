@@ -9,5 +9,6 @@ class Settings:
     MODEL_NAME: str = os.getenv("MODEL_NAME", "all-MiniLM-L6-v2")
     SIMILARITY_THRESHOLD: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.75"))
     ADMIN_SECRET_KEY: str = os.getenv("ADMIN_SECRET_KEY", "admin123")
+    USE_TFIDF_ENGINE: bool = os.getenv("USE_TFIDF_ENGINE", "false").lower() in ("true", "1", "yes")
 
 settings = Settings()

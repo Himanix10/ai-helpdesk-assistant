@@ -10,3 +10,5 @@ services:
         value: all-MiniLM-L6-v2
       - key: SIMILARITY_THRESHOLD
         value: "0.75"
+      - key: USE_TFIDF_ENGINE
+        value: "true"
