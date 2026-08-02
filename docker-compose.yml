@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  helpdesk-assistant:
+    build: .
+    container_name: ai_helpdesk_assistant
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_NAME=all-MiniLM-L6-v2
+      - SIMILARITY_THRESHOLD=0.75
+      - DATABASE_URL=sqlite:///./database/helpdesk.db
+    volumes:
+      - ./database:/app/database
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
